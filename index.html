@@ -4,6 +4,27 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dilog — Distraction Logger</title>
+
+  <!-- PWA manifest & theme -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#7c6af7" />
+  <meta name="mobile-web-app-capable" content="yes" />
+
+  <!-- iOS / Safari PWA meta tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Dilog" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="shortcut icon" href="icons/favicon.ico" />
+
+  <!-- Open Graph / share preview -->
+  <meta property="og:title" content="Dilog — Distraction Logger" />
+  <meta property="og:description" content="Track focus sessions. Log distractions with one tap." />
+  <meta name="description" content="Track focus sessions. Log distractions with one tap. Works offline." />
   <style>
     /* ── Design tokens ── */
     :root {
@@ -40,7 +61,7 @@
     /* ── Header ── */
     .header {
       width: 100%;
-      padding: 1rem 1.25rem;
+      padding: 0.875rem 1.25rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -51,12 +72,44 @@
       z-index: 10;
     }
     .logo {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
       font-size: 1.3rem;
       font-weight: 800;
       letter-spacing: -0.5px;
       color: var(--accent);
+      text-decoration: none;
     }
     .logo span { color: var(--text); }
+    .logo-img {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    /* Install button — hidden by default, shown by JS when prompt is available */
+    #installBtn {
+      display: none;
+      background: rgba(124,106,247,.14);
+      color: var(--accent);
+      border: 1.5px solid rgba(124,106,247,.32);
+      border-radius: var(--radius-sm);
+      padding: 0.45rem 0.85rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+    #installBtn:hover { background: rgba(124,106,247,.25); }
+    #installBtn.visible { display: inline-flex; align-items: center; gap: 0.3rem; }
 
     /* ── Main layout ── */
     .container {
@@ -122,11 +175,6 @@
       text-align: center;
       padding: 2rem 0.5rem;
       gap: 1rem;
-    }
-    .welcome-icon {
-      font-size: 3rem;
-      line-height: 1;
-      margin-bottom: 0.25rem;
     }
     #notStartedView h2 {
       font-size: 1.5rem;
@@ -421,15 +469,22 @@
 <body>
 
 <header class="header">
-  <div class="logo">di<span>log</span></div>
-  <button class="btn btn-danger" id="endSessionBtn" style="display:none;">End Session</button>
+  <a class="logo" href="./" aria-label="Dilog home">
+    <img src="icons/favicon.svg" alt="" class="logo-img" width="32" height="32" />
+    di<span>log</span>
+  </a>
+  <div class="header-actions">
+    <button id="installBtn" aria-label="Install Dilog app">⬇ Install</button>
+    <button class="btn btn-danger" id="endSessionBtn" style="display:none;">End Session</button>
+  </div>
 </header>
 
 <main class="container">
 
   <!-- ── Welcome screen ── -->
   <div id="notStartedView">
-    <div class="welcome-icon">🎯</div>
+    <img src="icons/icon-192.png" alt="Dilog logo" width="80" height="80"
+         style="border-radius:20px;margin-bottom:.25rem;" />
     <h2>Distraction Logger</h2>
     <p>Track your focus sessions. Hit the big red button every time something pulls you away.</p>
     <ul class="feature-list">
@@ -437,6 +492,7 @@
       <li>⚡ <strong>One-tap logging</strong> — zero friction</li>
       <li>✍️ <strong>Write a note</strong> · timer resumes after 5 s</li>
       <li>📊 <strong>Export CSV / JSON</strong> when done</li>
+      <li>📶 <strong>Works offline</strong> — no internet needed</li>
     </ul>
     <button class="btn btn-primary" id="startBtn"
       style="margin-top:.5rem;padding:.9rem 2.5rem;font-size:1rem;border-radius:var(--radius-sm);">
@@ -891,6 +947,53 @@ function showToast(msg) {
   toast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+}
+
+/* ────────────────────────────────
+   PWA — Service Worker registration
+──────────────────────────────── */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .catch(err => console.warn('SW registration failed:', err));
+  });
+}
+
+/* ────────────────────────────────
+   PWA — Install prompt
+──────────────────────────────── */
+const installBtn = $('installBtn');
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  installBtn.classList.add('visible');
+});
+
+installBtn.addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  const { outcome } = await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  installBtn.classList.remove('visible');
+  if (outcome === 'accepted') showToast('Dilog installed! 🎉');
+});
+
+// Hide install button once app is installed
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  installBtn.classList.remove('visible');
+  showToast('Dilog installed! 🎉');
+});
+
+/* ────────────────────────────────
+   PWA — Handle ?action=start shortcut
+──────────────────────────────── */
+if (new URLSearchParams(location.search).get('action') === 'start') {
+  // Script is at end of <body> so DOM is ready; wait for 'load' so the
+  // service worker has a chance to activate before the session starts.
+  window.addEventListener('load', startSession, { once: true });
 }
 </script>
 </body>
