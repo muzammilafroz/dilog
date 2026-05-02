@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dilog — Distraction Logger</title>
+
+  <!-- PWA manifest & theme -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#7c6af7" />
+  <meta name="mobile-web-app-capable" content="yes" />
+
+  <!-- iOS / Safari PWA meta tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Dilog" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="shortcut icon" href="icons/favicon.ico" />
+
+  <!-- Open Graph / share preview -->
+  <meta property="og:title" content="Dilog — Distraction Logger" />
+  <meta property="og:description" content="Track focus sessions. Log distractions with one tap." />
+  <meta name="description" content="Track focus sessions. Log distractions with one tap. Works offline." />
+  <style>
+    /* ── Design tokens ── */
+    :root {
+      --bg:           #0d0d14;
+      --surface:      #16161f;
+      --surface2:     #1f1f2e;
+      --surface3:     #27273a;
+      --accent:       #7c6af7;
+      --accent-hover: #6a58e0;
+      --danger:       #f87171;
+      --success:      #4ade80;
+      --warning:      #fbbf24;
+      --text:         #f1f0ff;
+      --text-muted:   #8b8aa0;
+      --border:       #2a2a3d;
+      --radius:       18px;
+      --radius-sm:    10px;
+      --radius-xs:    6px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Header ── */
+    .header {
+      width: 100%;
+      padding: 0.875rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      z-index: 10;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-size: 1.3rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .logo span { color: var(--text); }
+    .logo-img {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    /* Install button — hidden by default, shown by JS when prompt is available */
+    #installBtn {
+      display: none;
+      background: rgba(124,106,247,.14);
+      color: var(--accent);
+      border: 1.5px solid rgba(124,106,247,.32);
+      border-radius: var(--radius-sm);
+      padding: 0.45rem 0.85rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+    #installBtn:hover { background: rgba(124,106,247,.25); }
+    #installBtn.visible { display: inline-flex; align-items: center; gap: 0.3rem; }
+
+    /* ── Main layout ── */
+    .container {
+      width: 100%;
+      max-width: 480px;
+      padding: 1.5rem 1.125rem 3rem;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1.125rem;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s, opacity 0.15s;
+      padding: 0.7rem 1.25rem;
+      font-family: inherit;
+      line-height: 1;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
+
+    .btn-primary   { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .btn-ghost {
+      background: var(--surface2);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { background: var(--surface3); color: var(--text); }
+
+    .btn-danger {
+      background: rgba(248,113,113,.12);
+      color: var(--danger);
+      border: 1.5px solid rgba(248,113,113,.28);
+    }
+    .btn-danger:hover { background: rgba(248,113,113,.22); }
+
+    .btn-full { width: 100%; padding: 0.875rem; }
+
+    /* ── Welcome / not-started screen ── */
+    #notStartedView {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 2rem 0.5rem;
+      gap: 1rem;
+    }
+    #notStartedView h2 {
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+    }
+    #notStartedView p {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      line-height: 1.65;
+      max-width: 320px;
+    }
+    .feature-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      width: 100%;
+      max-width: 300px;
+    }
+    .feature-list li {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.6rem 0.875rem;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      text-align: left;
+    }
+    .feature-list li strong { color: var(--text); }
+
+    /* ── Session view ── */
+    #sessionView {
+      display: none;
+      flex-direction: column;
+      gap: 1.125rem;
+    }
+    #sessionView.active { display: flex; }
+
+    /* ── Timer card ── */
+    .timer-card { padding: 1.75rem 1.5rem 1.5rem; text-align: center; }
+    .timer-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 1.8px;
+      color: var(--text-muted);
+      margin-bottom: 0.6rem;
+    }
+    .timer-display {
+      font-size: clamp(2.8rem, 11vw, 3.75rem);
+      font-weight: 800;
+      letter-spacing: -3px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      transition: color 0.2s;
+    }
+    .timer-display.paused   { color: var(--warning); }
+    .timer-display.resuming { color: var(--success);  }
+
+    .timer-status-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      margin-top: 0.55rem;
+      min-height: 1.4rem;
+    }
+    .status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+    .status-dot.running  { background: var(--success); animation: pulse 1.6s ease-in-out infinite; }
+    .status-dot.paused   { background: var(--warning); }
+    .status-dot.resuming { background: var(--success); }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.4; }
+    }
+    .status-text {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .status-text.running  { color: var(--success);  }
+    .status-text.paused   { color: var(--warning);  }
+    .status-text.resuming { color: var(--success);  }
+
+    /* ── Distraction button ── */
+    .distract-btn {
+      width: 100%;
+      padding: 1.1rem;
+      border-radius: var(--radius);
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      background: rgba(248,113,113,.1);
+      color: var(--danger);
+      border: 1.5px solid rgba(248,113,113,.3);
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    .distract-btn:hover  { background: rgba(248,113,113,.18); border-color: rgba(248,113,113,.5); }
+    .distract-btn:active { transform: scale(0.97); }
+    .distract-btn:disabled { opacity: 0.35; pointer-events: none; }
+
+    /* ── Log panel ── */
+    .log-panel { display: none; overflow: hidden; }
+    .log-panel.visible { display: block; }
+
+    .log-panel-header {
+      padding: 0.8rem 1.125rem;
+      background: var(--surface2);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .log-panel-title { font-size: 0.875rem; font-weight: 700; flex: 1; }
+    .badge {
+      background: var(--accent);
+      color: #fff;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 0.15rem 0.55rem;
+    }
+
+    .log-textarea {
+      width: 100%;
+      background: transparent;
+      border: none;
+      padding: 0.9rem 1.125rem;
+      color: var(--text);
+      font-size: 0.9rem;
+      font-family: inherit;
+      resize: none;
+      outline: none;
+      min-height: 76px;
+    }
+    .log-textarea::placeholder { color: var(--text-muted); }
+
+    .log-panel-footer {
+      padding: 0.65rem 1.125rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid var(--border);
+      gap: 0.5rem;
+    }
+    .log-hint {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+    .log-actions { display: flex; gap: 0.5rem; }
+
+    /* ── Entries section ── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.625rem;
+    }
+    .section-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 1.8px;
+      color: var(--text-muted);
+    }
+    .count-text { font-size: 0.75rem; color: var(--text-muted); }
+
+    .entries-list { display: flex; flex-direction: column; gap: 0.625rem; }
+
+    .empty-state {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      text-align: center;
+      padding: 2rem 1rem;
+      color: var(--text-muted);
+      font-size: 0.875rem;
+    }
+
+    .entry-item {
+      background: var(--surface);
+      border-radius: var(--radius-sm);
+      padding: 0.8rem 1rem;
+      border: 1px solid var(--border);
+      animation: slideIn 0.2s ease;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .entry-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.3rem;
+    }
+    .entry-index { font-size: 0.72rem; color: var(--accent); font-weight: 700; }
+    .entry-time  { font-size: 0.72rem; color: var(--text-muted); }
+    .entry-note  { font-size: 0.875rem; line-height: 1.5; color: var(--text); word-break: break-word; }
+    .entry-note.no-note { color: var(--text-muted); font-style: italic; }
+
+    /* ── Modal (bottom sheet on mobile) ── */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.72);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 100;
+    }
+    .modal-overlay.visible { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border-radius: var(--radius) var(--radius) 0 0;
+      border: 1px solid var(--border);
+      width: 100%;
+      max-width: 480px;
+      padding: 1.5rem 1.25rem 2rem;
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+    .modal-drag-bar {
+      width: 40px; height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      margin: 0 auto 1.25rem;
+    }
+    .modal-title { font-size: 1.2rem; font-weight: 800; margin-bottom: 1.25rem; }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+      margin-bottom: 1.375rem;
+    }
+    .stat-card {
+      background: var(--surface2);
+      border-radius: var(--radius-sm);
+      padding: 1rem;
+      text-align: center;
+    }
+    .stat-value {
+      font-size: 1.7rem;
+      font-weight: 800;
+      letter-spacing: -1px;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--text-muted);
+      margin-top: 0.25rem;
+    }
+
+    .modal-actions { display: flex; flex-direction: column; gap: 0.625rem; }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed;
+      top: 1.25rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(-70px);
+      background: var(--surface3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xs);
+      padding: 0.6rem 1rem;
+      font-size: 0.82rem;
+      z-index: 300;
+      transition: transform 0.25s ease;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* ── Desktop adjustment ── */
+    @media (min-width: 520px) {
+      .modal-overlay { align-items: center; }
+      .modal { border-radius: var(--radius); max-height: 80vh; }
+      .modal-drag-bar { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="header">
+  <a class="logo" href="./" aria-label="Dilog home">
+    <img src="icons/favicon.svg" alt="" class="logo-img" width="32" height="32" />
+    di<span>log</span>
+  </a>
+  <div class="header-actions">
+    <button id="installBtn" aria-label="Install Dilog app">⬇ Install</button>
+    <button class="btn btn-danger" id="endSessionBtn" style="display:none;">End Session</button>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- ── Welcome screen ── -->
+  <div id="notStartedView">
+    <img src="icons/icon-192.png" alt="Dilog logo" width="80" height="80"
+         style="border-radius:20px;margin-bottom:.25rem;" />
+    <h2>Distraction Logger</h2>
+    <p>Track your focus sessions. Hit the big red button every time something pulls you away.</p>
+    <ul class="feature-list">
+      <li>⏱ <strong>Auto-stopwatch</strong> tracks your focus time</li>
+      <li>⚡ <strong>One-tap logging</strong> — zero friction</li>
+      <li>✍️ <strong>Write a note</strong> · timer resumes after 5 s</li>
+      <li>📊 <strong>Export CSV / JSON</strong> when done</li>
+      <li>📶 <strong>Works offline</strong> — no internet needed</li>
+    </ul>
+    <button class="btn btn-primary" id="startBtn"
+      style="margin-top:.5rem;padding:.9rem 2.5rem;font-size:1rem;border-radius:var(--radius-sm);">
+      ▶&nbsp; Start Session
+    </button>
+  </div>
+
+  <!-- ── Active session ── -->
+  <div id="sessionView">
+
+    <!-- Timer -->
+    <div class="card timer-card">
+      <div class="timer-label">Session Time</div>
+      <div class="timer-display" id="timerDisplay">00:00:00</div>
+      <div class="timer-status-row">
+        <div class="status-dot" id="statusDot"></div>
+        <span class="status-text" id="statusText">Initializing…</span>
+      </div>
+    </div>
+
+    <!-- Distraction button -->
+    <button class="distract-btn" id="distractBtn">⚡&nbsp; I got distracted</button>
+
+    <!-- Quick-log panel (shown after tapping distract) -->
+    <div class="card log-panel" id="logPanel">
+      <div class="log-panel-header">
+        <span class="log-panel-title">What distracted you?</span>
+        <span class="badge" id="logCountBadge">0</span>
+      </div>
+      <textarea
+        id="logTextarea"
+        class="log-textarea"
+        placeholder="Optional — describe the distraction…"
+        rows="3"
+        aria-label="Distraction note"
+      ></textarea>
+      <div class="log-panel-footer">
+        <span class="log-hint">Ctrl+Enter to save</span>
+        <div class="log-actions">
+          <button class="btn btn-ghost" id="cancelLogBtn">Skip</button>
+          <button class="btn btn-primary" id="saveLogBtn">Log it →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Entries list -->
+    <div id="entriesSection">
+      <div class="section-header">
+        <span class="section-label">Distractions</span>
+        <span class="count-text" id="totalCountText">0 logged</span>
+      </div>
+      <div class="entries-list" id="entriesList">
+        <div class="empty-state" id="emptyState">No distractions yet — stay in the zone! 🎯</div>
+      </div>
+    </div>
+
+  </div><!-- /sessionView -->
+
+</main><!-- /container -->
+
+<!-- ── Session summary modal ── -->
+<div class="modal-overlay" id="summaryModal" role="dialog" aria-modal="true" aria-label="Session Summary">
+  <div class="modal">
+    <div class="modal-drag-bar"></div>
+    <div class="modal-title">Session Summary 🏁</div>
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="stat-value" id="sumTotalTime">—</div>
+        <div class="stat-label">Total Time</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="sumDistractions">—</div>
+        <div class="stat-label">Distractions</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="sumFocusTime">—</div>
+        <div class="stat-label">Focus Time</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="sumAvgInterval">—</div>
+        <div class="stat-label">Avg. Focus Interval</div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary btn-full" id="exportCsvBtn">⬇&nbsp; Export as CSV</button>
+      <button class="btn btn-ghost btn-full" id="exportJsonBtn">⬇&nbsp; Export as JSON</button>
+      <button class="btn btn-ghost btn-full" id="newSessionBtn">↺&nbsp; Start New Session</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+
+/* ────────────────────────────────
+   State
+──────────────────────────────── */
+let sessionActive    = false;
+let timerRunning     = false;
+let timerInterval    = null;
+let sessionStartTime = null;   // Date.now() when session began
+let totalPausedMs    = 0;      // cumulative ms the timer was paused
+let pauseStartTime   = null;   // Date.now() when current pause began
+let elapsedSeconds   = 0;      // last computed focus seconds
+let entries          = [];     // array of distraction objects
+let pendingEntry     = null;   // entry being built
+
+let resumeCountdown         = 0;
+let resumeCountdownInterval = null;
+
+/* ────────────────────────────────
+   DOM refs
+──────────────────────────────── */
+const $ = id => document.getElementById(id);
+
+const timerDisplay   = $('timerDisplay');
+const statusDot      = $('statusDot');
+const statusText     = $('statusText');
+const distractBtn    = $('distractBtn');
+const logPanel       = $('logPanel');
+const logTextarea    = $('logTextarea');
+const logCountBadge  = $('logCountBadge');
+const cancelLogBtn   = $('cancelLogBtn');
+const saveLogBtn     = $('saveLogBtn');
+const entriesList    = $('entriesList');
+const emptyState     = $('emptyState');
+const totalCountText = $('totalCountText');
+const endSessionBtn  = $('endSessionBtn');
+const startBtn       = $('startBtn');
+const notStartedView = $('notStartedView');
+const sessionView    = $('sessionView');
+const summaryModal   = $('summaryModal');
+const toast          = $('toast');
+
+/* ────────────────────────────────
+   Helpers
+──────────────────────────────── */
+function formatTime(totalSeconds) {
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+  return [h, m, s].map(v => String(v).padStart(2, '0')).join(':');
+}
+
+function getElapsed() {
+  if (!sessionStartTime) return 0;
+  const base = Date.now() - sessionStartTime - totalPausedMs;
+  return Math.max(0, Math.floor(base / 1000));
+}
+
+/* ────────────────────────────────
+   Timer controls
+──────────────────────────────── */
+function setStatus(state) {
+  // state: 'running' | 'paused' | 'resuming'
+  statusDot.className  = 'status-dot '  + state;
+  statusText.className = 'status-text ' + state;
+  timerDisplay.className = 'timer-display' + (state !== 'running' ? ' ' + state : '');
+}
+
+function startTimer() {
+  if (timerRunning) return;
+  timerRunning = true;
+  if (pauseStartTime !== null) {
+    totalPausedMs += Date.now() - pauseStartTime;
+    pauseStartTime = null;
+  }
+  setStatus('running');
+  statusText.textContent = 'Running';
+  timerInterval = setInterval(() => {
+    elapsedSeconds = getElapsed();
+    timerDisplay.textContent = formatTime(elapsedSeconds);
+  }, 250);
+}
+
+function pauseTimer(reason) {
+  if (!timerRunning) return;
+  timerRunning = false;
+  clearInterval(timerInterval);
+  pauseStartTime = Date.now();
+  setStatus('paused');
+  statusText.textContent = reason || 'Paused';
+}
+
+function cancelResume() {
+  clearInterval(resumeCountdownInterval);
+  resumeCountdown = 0;
+}
+
+function scheduleResume() {
+  cancelResume();
+  resumeCountdown = 5;
+  setStatus('resuming');
+  statusText.textContent = `Resuming in ${resumeCountdown}s…`;
+
+  resumeCountdownInterval = setInterval(() => {
+    resumeCountdown--;
+    if (resumeCountdown <= 0) {
+      cancelResume();
+      // Only resume if the log panel is no longer open
+      if (!logPanel.classList.contains('visible')) {
+        startTimer();
+      }
+    } else {
+      statusText.textContent = `Resuming in ${resumeCountdown}s…`;
+    }
+  }, 1000);
+}
+
+/* ────────────────────────────────
+   Session lifecycle
+──────────────────────────────── */
+function startSession() {
+  sessionStartTime = Date.now();
+  totalPausedMs    = 0;
+  pauseStartTime   = null;
+  elapsedSeconds   = 0;
+  entries          = [];
+  pendingEntry     = null;
+
+  timerDisplay.textContent = '00:00:00';
+  sessionActive = true;
+
+  notStartedView.style.display = 'none';
+  sessionView.classList.add('active');
+  endSessionBtn.style.display = 'inline-flex';
+
+  logPanel.classList.remove('visible');
+  renderEntries();
+  startTimer();
+}
+
+function endSession() {
+  clearInterval(timerInterval);
+  cancelResume();
+  sessionActive = false;
+  timerRunning  = false;
+  elapsedSeconds = getElapsed();
+  showSummary();
+}
+
+/* ────────────────────────────────
+   Distraction flow
+──────────────────────────────── */
+function openLogPanel() {
+  pauseTimer('Logging distraction…');
+  pendingEntry = {
+    timestamp:      new Date().toISOString(),
+    sessionSeconds: elapsedSeconds,
+    note:           ''
+  };
+  logTextarea.value = '';
+  logPanel.classList.add('visible');
+  logTextarea.focus();
+  distractBtn.disabled = true;
+}
+
+function closeLogPanel(save) {
+  if (save && pendingEntry) {
+    pendingEntry.note = logTextarea.value.trim();
+    entries.push(pendingEntry);
+    renderEntries();
+    showToast('Distraction logged ✓');
+  }
+  pendingEntry = null;
+  logPanel.classList.remove('visible');
+  distractBtn.disabled = false;
+  scheduleResume();
+}
+
+// While the user is typing, keep the timer paused and cancel any resume countdown
+logTextarea.addEventListener('input', () => {
+  cancelResume();
+  if (!timerRunning) {
+    setStatus('paused');
+    statusText.textContent = 'Timer paused — writing…';
+  }
+});
+
+distractBtn.addEventListener('click', openLogPanel);
+cancelLogBtn.addEventListener('click', () => closeLogPanel(false));
+saveLogBtn.addEventListener('click',   () => closeLogPanel(true));
+
+logTextarea.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    closeLogPanel(true);
+  }
+});
+
+/* ────────────────────────────────
+   Render entries
+──────────────────────────────── */
+function renderEntries() {
+  const count = entries.length;
+  totalCountText.textContent = `${count} logged`;
+  logCountBadge.textContent  = count;
+
+  if (count === 0) {
+    entriesList.innerHTML = '';
+    entriesList.appendChild(emptyState);
+    emptyState.style.display = '';
+    return;
+  }
+
+  emptyState.style.display = 'none';
+  entriesList.innerHTML = '';
+
+  // Most recent first
+  for (let i = count - 1; i >= 0; i--) {
+    const e    = entries[i];
+    const idx  = i + 1;
+    const t    = new Date(e.timestamp);
+    const time = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    const div = document.createElement('div');
+    div.className = 'entry-item';
+    div.innerHTML = `
+      <div class="entry-meta">
+        <span class="entry-index">#${idx}</span>
+        <span class="entry-time">${time} &middot; ${formatTime(e.sessionSeconds)}</span>
+      </div>
+      <div class="entry-note${e.note ? '' : ' no-note'}">${
+        e.note
+          ? escapeHtml(e.note)
+          : 'No note added'
+      }</div>`;
+    entriesList.appendChild(div);
+  }
+}
+
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/* ────────────────────────────────
+   Summary modal
+──────────────────────────────── */
+function showSummary() {
+  const totalSecs = elapsedSeconds;
+  const count     = entries.length;
+  const focusSecs = totalSecs; // elapsed already excludes paused time
+
+  let avgInterval = '—';
+  if (count > 0) {
+    const avgSecs = Math.round(focusSecs / (count + 1));
+    avgInterval = formatTime(avgSecs);
+  }
+
+  $('sumTotalTime').textContent   = formatTime(totalSecs);
+  $('sumDistractions').textContent = count;
+  $('sumFocusTime').textContent   = formatTime(focusSecs);
+  $('sumAvgInterval').textContent = avgInterval;
+
+  summaryModal.classList.add('visible');
+}
+
+$('exportCsvBtn').addEventListener('click', exportCsv);
+$('exportJsonBtn').addEventListener('click', exportJson);
+
+$('newSessionBtn').addEventListener('click', () => {
+  summaryModal.classList.remove('visible');
+  sessionView.classList.remove('active');
+  endSessionBtn.style.display = 'none';
+  notStartedView.style.display = 'flex';
+  // Reset DOM
+  timerDisplay.textContent = '00:00:00';
+  timerDisplay.className   = 'timer-display';
+  statusDot.className      = 'status-dot';
+  statusText.className     = 'status-text';
+  statusText.textContent   = '';
+  entriesList.innerHTML    = '';
+  entriesList.appendChild(emptyState);
+  emptyState.style.display = '';
+  totalCountText.textContent = '0 logged';
+  logCountBadge.textContent  = '0';
+});
+
+startBtn.addEventListener('click', startSession);
+endSessionBtn.addEventListener('click', () => {
+  if (confirm('End this focus session and see the summary?')) endSession();
+});
+
+/* ────────────────────────────────
+   Export
+──────────────────────────────── */
+function sessionMeta() {
+  return {
+    sessionStart:       sessionStartTime ? new Date(sessionStartTime).toISOString() : null,
+    sessionEnd:         new Date().toISOString(),
+    totalFocusSeconds:  elapsedSeconds,
+    totalDistractions:  entries.length
+  };
+}
+
+function exportCsv() {
+  const meta   = sessionMeta();
+  const header = 'Index,Timestamp,SessionTime,Note';
+  const rows   = entries.map((e, i) =>
+    `${i + 1},"${e.timestamp}","${formatTime(e.sessionSeconds)}","${(e.note || '').replace(/"/g, '""')}"`
+  );
+  const summary = [
+    '',
+    '"Session Start","Session End","Total Focus","Total Distractions"',
+    `"${meta.sessionStart}","${meta.sessionEnd}","${formatTime(meta.totalFocusSeconds)}","${meta.totalDistractions}"`
+  ].join('\n');
+
+  downloadFile([header, ...rows, summary].join('\n'), 'dilog-session.csv', 'text/csv');
+}
+
+function exportJson() {
+  const meta = sessionMeta();
+  const data = {
+    ...meta,
+    distractions: entries.map((e, i) => ({
+      index:       i + 1,
+      timestamp:   e.timestamp,
+      sessionTime: formatTime(e.sessionSeconds),
+      note:        e.note || ''
+    }))
+  };
+  downloadFile(JSON.stringify(data, null, 2), 'dilog-session.json', 'application/json');
+}
+
+function downloadFile(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${filename}`);
+}
+
+/* ────────────────────────────────
+   Toast
+──────────────────────────────── */
+let toastTimer;
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+}
+
+/* ────────────────────────────────
+   PWA — Service Worker registration
+──────────────────────────────── */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .catch(err => console.warn('SW registration failed:', err));
+  });
+}
+
+/* ────────────────────────────────
+   PWA — Install prompt
+──────────────────────────────── */
+const installBtn = $('installBtn');
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  installBtn.classList.add('visible');
+});
+
+installBtn.addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  const { outcome } = await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  installBtn.classList.remove('visible');
+  if (outcome === 'accepted') showToast('Dilog installed! 🎉');
+});
+
+// Hide install button once app is installed
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  installBtn.classList.remove('visible');
+  showToast('Dilog installed! 🎉');
+});
+
+/* ────────────────────────────────
+   PWA — Handle ?action=start shortcut
+──────────────────────────────── */
+if (new URLSearchParams(location.search).get('action') === 'start') {
+  // Script is at end of <body> so DOM is ready; wait for 'load' so the
+  // service worker has a chance to activate before the session starts.
+  window.addEventListener('load', startSession, { once: true });
+}
+</script>
+</body>
+</html>
